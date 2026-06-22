@@ -1,0 +1,265 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{ragged2e}
+\usepackage{fancyhdr}
+\graphicspath{{Figure/}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Mapping Data-Driven T2D Genetic Clusters to Pathways}
+\rfoot{Page \thepage}
+
+\begin{document}
+\justifying
+
+\title{Mapping Type 2 Diabetes Genetic Clusters to Reactome Pathway Annotations}
+\author{}
+\date{}
+\maketitle
+
+\section{Overview}
+
+We asked whether curated pathway annotations explain part of the structure of data-driven type 2 diabetes (T2D) genetic clusters reported by Kim et al. We performed the analysis at the variant level. Each variant was represented by its Kim cluster profile and by its Reactome pathway annotations. We then tested two questions. First, are variants in a given cluster enriched for specific pathways? Second, can pathway annotations predict cluster membership?
+
+\section{Input matrix construction}
+
+\subsection{Cluster matrix}
+
+Let \(v=1,\dots,n\) index variants and \(c=1,\dots,C\) index T2D genetic clusters. We defined a binary cluster membership matrix
+\[
+B \in \{0,1\}^{n \times C},
+\]
+where
+\[
+B_{vc}=1
+\]
+if variant \(v\) is assigned to cluster \(c\), and \(B_{vc}=0\) otherwise. We used the maximum-weight cluster assignment for each variant. This produced 323 variants across 10 clusters.
+
+Kim cluster membership is originally represented by continuous cluster weights, so a variant can have nonzero loading in more than one cluster. The binary matrix \(B\) was used for enrichment and prediction because these analyses require a defined positive set for each cluster. For visualization, we also show the original soft loading matrix.
+
+\subsection{Pathway matrix}
+
+We constructed pathway annotations in three steps. 
+
+First, variants were mapped to nearby genes using physical genomic distance:
+\[
+V \in \{0,1\}^{n \times G},
+\]
+where \(V_{vg}=1\) if variant \(v\) maps to gene \(g\). A variant was assigned to all Ensembl protein-coding genes within 250 kb on GRCh38. If a variant fell inside a gene body, the distance was set to zero.
+
+Second, we used Reactome gene sets to define a gene-by-pathway matrix
+\[
+P \in \{0,1\}^{G \times K},
+\]
+where \(P_{gk}=1\) if gene \(g\) is a member of pathway \(k\). We retained pathways containing 10--300 genes to remove very small and very broad gene sets.
+
+
+Third, the binary variant-by-pathway matrix was constructed as
+\[
+A = \mathbb{I}(V P > 0),
+\]
+where
+\[
+A_{vk}=1
+\]
+if at least one gene mapped to variant \(v\) is a member of pathway \(k\), and \(A_{vk}=0\) otherwise. This construction allows one variant to be annotated to multiple pathways.
+
+Table~\ref{tab:input_summary} summarizes the final matrices. Variants with no retained pathway annotation had zero rows in \(A\). We removed these variants before enrichment and prediction, and then aligned \(B\) to the same variant set.
+
+Primary analyses focused on clusters with at least 10 aligned positive variants. Clusters with fewer than 10 aligned variants were excluded from the main enrichment and prediction analyses because enrichment, cross-validation, AUC estimation, and biological interpretation are unstable for very small clusters. This retained six clusters for the main analysis: \texttt{beta\_cell1}, \texttt{lipodystrophy}, \texttt{obesity}, \texttt{hyper\_insulin\_secretion}, \texttt{beta\_cell2}, and \texttt{proinsulin}. The remaining clusters were not removed from the dataset; they were excluded only from the main inferential analyses because of small aligned sample size.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Input matrix construction summary.}
+\begin{tabular}{lc}
+\toprule
+\textbf{Quantity} & \textbf{Value} \\
+\midrule
+Kim variants & 323 \\
+Kim clusters & 10 \\
+Clusters in primary analysis & 6 \\
+Reactome pathways before filtering & 2855 \\
+Reactome pathways after 10--300 gene filter & 1737 \\
+Reactome genes before filtering & 11957 \\
+Reactome genes after filtering & 11055 \\
+Variant-gene rows used & 1915 \\
+Variants with at least one mapped gene & 305 \\
+Unique mapped genes & 1418 \\
+Variants with retained pathway annotation & 280 \\
+Variants without retained pathway annotation & 43 \\
+Zero rows removed from \(A\) & 43 \\
+Zero rows removed from \(B\) & 0 \\
+Final \(A\) dimension & \(280 \times 1737\) \\
+Final \(B\) dimension & \(280 \times 10\) \\
+Primary \(B\) dimension & \(280 \times 6\) \\
+Total variant-pathway annotations in \(A\) & 9304 \\
+\bottomrule
+\end{tabular}
+\label{tab:input_summary}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Cluster sizes before and after alignment to pathway annotations. Primary analyses focused on clusters with at least 10 aligned positive variants.}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Cluster} & \textbf{All Kim variants} & \textbf{Aligned variants} \\
+\midrule
+\texttt{beta\_cell1} & 83 & 74 \\
+\texttt{lipodystrophy} & 65 & 55 \\
+\texttt{obesity} & 50 & 38 \\
+\texttt{hyper\_insulin\_secretion} & 39 & 36 \\
+\texttt{beta\_cell2} & 38 & 36 \\
+\texttt{proinsulin} & 34 & 28 \\
+\bottomrule
+\end{tabular}
+\label{tab:cluster_counts}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{B_cluster_membership_heatmap.png}
+\caption{Variant-by-cluster soft loading matrix for the six clusters included in the primary analysis. Rows are aligned variants ordered by maximum-weight cluster assignment, and columns are Kim clusters. Color indicates continuous cluster loading, so a variant can have nonzero loading in more than one cluster.}
+\label{fig:b_matrix}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{A_pathway_annotation_heatmap_top_pathways.png}
+\caption{Variant-by-pathway annotation matrix for top Reactome pathways from the primary analysis. Rows are aligned variants from the six primary clusters. Columns show the top pathways using short labels P1--P12 to improve readability; full pathway names are shown in the top pathway dot plot. Values indicate binary pathway annotation.}
+\label{fig:a_matrix}
+\end{figure}
+
+\section{Pathway enrichment analysis}
+
+For each cluster \(C_c\) and pathway \(R_k\), we tested whether variants in the cluster were more likely than other variants to be annotated to that pathway. The overlap count was
+\[
+|C_c \cap R_k|.
+\]
+For each cluster-pathway pair, we formed the contingency table
+\[
+\begin{pmatrix}
+|C_c \cap R_k| & |C_c \setminus R_k| \\
+|R_k \setminus C_c| & n - |C_c \cup R_k|
+\end{pmatrix}.
+\]
+We used a one-sided Fisher exact test for pathway over-representation. We then applied Benjamini-Hochberg FDR correction across all tested cluster-pathway pairs.
+
+Table~\ref{tab:enrichment_summary} shows the strongest pathway result for each primary cluster. The signal was not uniform across clusters. The clearest enrichment was observed for \texttt{beta\_cell2}. Weaker but significant enrichment was also observed for \texttt{lipodystrophy} and \texttt{obesity}. Several primary clusters had no pathway passing FDR \(<0.05\).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Pathway enrichment summary by cluster. Primary analyses focused on clusters with at least 10 aligned positive variants.}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcclcc}
+\toprule
+\textbf{Cluster} &
+\textbf{Size} &
+\textbf{FDR $<0.05$} &
+\textbf{Best pathway} &
+\textbf{Overlap} &
+\textbf{Coverage} \\
+\midrule
+\texttt{beta\_cell2} & 36 & 15 & Regulation of MITF-M-dependent genes involved in cell cycle and proliferation & 12 & 0.333 \\
+\texttt{lipodystrophy} & 55 & 2 & Fcgamma receptor (FCGR) dependent phagocytosis & 9 & 0.164 \\
+\texttt{obesity} & 38 & 1 & Transcriptional and post-translational regulation of MITF-M expression and activity & 7 & 0.184 \\
+\texttt{beta\_cell1} & 74 & 0 & Cargo trafficking to the periciliary membrane & 6 & 0.081 \\
+\texttt{hyper\_insulin\_secretion} & 36 & 0 & Insertion of tail-anchored proteins into the endoplasmic reticulum membrane & 5 & 0.139 \\
+\texttt{proinsulin} & 28 & 0 & RHOBTB1 GTPase cycle & 2 & 0.071 \\
+\bottomrule
+\end{tabular}
+}
+\label{tab:enrichment_summary}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{reactome_pathway_fdr_heatmap.png}
+\caption{Cluster-by-pathway heatmap of the strongest pathway enrichment signals among clusters included in the primary analysis. Color indicates \(-\log_{10}(\mathrm{FDR})\).}
+\label{fig:reactome_heatmap}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{reactome_significant_pathway_counts_by_cluster.png}
+\caption{Number of pathways passing FDR thresholds by cluster. Primary analyses focused on clusters with at least 10 aligned positive variants. The largest number of significant pathways occurs for \texttt{beta\_cell2}.}
+\label{fig:reactome_counts}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{reactome_top5_pathways_bubble.png}
+\caption{Top five positive-overlap pathways per primary cluster. Point size reflects pathway coverage within the cluster, and color reflects \(-\log_{10}(\mathrm{FDR})\).}
+\label{fig:reactome_top5}
+\end{figure}
+
+\section{Prediction analysis}
+
+We next tested whether pathway annotations could predict binary cluster membership. For each cluster \(c\), we fit a logistic regression model
+\[
+\Pr(B_{vc}=1 \mid A_v)
+=
+\sigma\left(\alpha_c + A_v \theta_c\right),
+\]
+where \(A_v\) is the pathway annotation vector for variant \(v\). We evaluated performance by stratified cross-validation. We reported AUC, bootstrap confidence intervals, and a shuffled-label permutation baseline using 200 permutations per cluster with a fixed random seed.
+
+Table~\ref{tab:prediction_summary} shows the prediction results for the six primary clusters. The mean AUC was 0.632. Prediction was strongest for \texttt{obesity} and \texttt{lipodystrophy}, with AUCs of 0.740 and 0.738. Other clusters showed weaker prediction.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Cross-validated prediction of cluster membership from pathway annotations. Primary analyses focused on clusters with at least 10 aligned positive variants; the shuffled-label baseline used 200 permutations per cluster.}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Cluster} &
+\textbf{Aligned positive variants}&
+\textbf{AUC} &
+\textbf{95\% bootstrap CI} &
+\textbf{Permutation mean AUC} &
+\textbf{Permutation \(p\)} \\
+\midrule
+\texttt{obesity} & 38 & 0.740 & 0.633--0.829 & 0.493 & 0.005 \\
+\texttt{lipodystrophy} & 55 & 0.738 & 0.665--0.808 & 0.502 & 0.005 \\
+\texttt{proinsulin} & 28 & 0.628 & 0.502--0.747 & 0.500 & 0.035 \\
+\texttt{beta\_cell2} & 36 & 0.592 & 0.497--0.695 & 0.505 & 0.055 \\
+\texttt{hyper\_insulin\_secretion} & 36 & 0.592 & 0.493--0.685 & 0.499 & 0.100 \\
+\texttt{beta\_cell1} & 74 & 0.504 & 0.433--0.575 & 0.501 & 0.473 \\
+\bottomrule
+\end{tabular}
+}
+\label{tab:prediction_summary}
+\end{table}
+
+\section{Interpretation}
+
+Pathway annotations captured signal for some clusters, but not all clusters. The strongest enrichment was seen for \texttt{beta\_cell2}, which had 15 pathways at FDR \(<0.05\). The leading pathways included cell-cycle regulation, definitive endoderm formation, WNT target gene repression, and GLP-1 synthesis, secretion, and inactivation. \texttt{lipodystrophy} showed enrichment for phagocytosis-related pathways. \texttt{obesity} showed a smaller number of significant pathways, including transcriptional regulation and lipoprotein clearance pathways.
+
+The enrichment and prediction results highlight different aspects of the pathway annotations. \texttt{beta\_cell2} had the strongest enrichment signal, while \texttt{obesity} and \texttt{lipodystrophy} had the strongest cross-validated prediction performance. These results should not be interpreted as showing that pathway annotations explain every cluster. Several primary clusters had no pathway passing FDR \(<0.05\), and prediction performance was weak for some clusters.
+
+\section{Limitations}
+
+The main limitation is variant-to-gene mapping. We used physical proximity and assigned variants to protein-coding genes within 250 kb. This rule is transparent, but it does not identify the causal gene. Some noncoding variants may act through distal regulatory effects that are not captured by this window.
+
+Pathway annotations are also overlapping. A variant can map to multiple genes, and a gene can belong to multiple pathways. As a result, one variant can contribute to many pathway annotations. This improves coverage but can make pathway interpretation broad.
+
+The prediction analysis is also preliminary. It uses a simple unpenalized logistic regression model with many pathway features and relatively few variants. Future analyses can use penalized models, independent validation, weighted variant-gene maps, and additional annotation sources.
+
+\section{Conclusion}
+
+Pathway enrichment was concentrated in a subset of T2D genetic clusters. The strongest signal was observed for \texttt{beta\_cell2}, with additional evidence for \texttt{lipodystrophy} and \texttt{obesity}. Pathway annotations gave moderate prediction for some clusters but did not fully recover the cluster structure. Overall, curated pathway annotations explain part of the data-driven cluster signal, while substantial cluster-specific structure remains unexplained.
+
+\end{document}

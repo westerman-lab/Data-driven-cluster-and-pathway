@@ -1,0 +1,600 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{gensymb}
+\usepackage{setspace}
+\usepackage{ragged2e}
+\usepackage{enumerate}
+\usepackage{amsthm}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\newtheorem{problem}{Problem}
+\newtheorem*{solution}{Solution}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage{tabularx}
+\usepackage{pesmath}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\graphicspath{{images/}}
+ 
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{Sijia Zhu}
+\chead{}
+\lhead{Mapping Data-Driven T2D Genetic Clusters to Curated Biological Pathways}
+\rfoot{Page \thepage}
+
+
+
+
+
+\begin{document}
+\RaggedRight
+\justifying
+\section{Method 1: Binary Annotation Mapping}
+
+\subsection{Goal}
+
+We evaluate whether biological pathway annotations can explain data-driven type 2 diabetes (T2D) genetic cluster membership. For a fixed set of genetic variants, we construct two binary matrices:
+\[
+A \in \{0,1\}^{n \times p},
+\qquad
+B \in \{0,1\}^{n \times K},
+\]
+where \(A_{ij}=1\) if variant \(i\) is annotated to pathway \(j\), and \(B_{ik}=1\) if variant \(i\) belongs to cluster \(k\). The main question is whether pathway membership can explain cluster membership:
+\[
+A \longrightarrow B.
+\]
+
+
+\subsection{Data}
+
+We used Kim 2023 T2D genetic clusters derived from bNMF as the cluster membership matrix \(B\).
+\[
+B: n \text{ variants} \times K \text{ clusters}.
+\]
+
+To construct the annotation matrix \(A\), variants were first mapped to genes using the same variant-gene mapping file across all analyses. A variant was annotated to a pathway if at least one mapped gene belonged to that pathway.
+
+We evaluated multiple pathway annotation databases:
+\begin{itemize}
+    \item Hallmark gene sets,
+    \item KEGG pathways,
+    \item Reactome pathways,
+    \item Gene Ontology Biological Process (GO BP),
+    \item Combined pathway databases.
+\end{itemize}
+
+To reduce noise from very small or overly broad gene sets, pathway databases were filtered to retain pathways with 10--300 genes before comparison or combination. 
+
+The primary optimized Reactome analysis used the optimized Reactome pathway set and yielded:
+\[
+A: 287 \text{ variants} \times 1294 \text{ pathways},
+\]
+\[
+B: 287 \text{ variants} \times 10 \text{ clusters}.
+\]
+
+\subsection{Enrichment Analysis}
+
+For each cluster \(C_k\) and pathway \(P_j\), we tested whether variants in cluster \(k\) were enriched for pathway \(j\). And we can answer, "Which pathways are significantly associated with each cluster?" The overlap was defined as
+\[
+|C_k \cap P_j|.
+\]
+We applied the Benjamini-Hochberg false discovery rate (FDR) to each cluster-pathway pair. 
+For each cluster, pathways were ranked by FDR, then by nominal \(p\)-value and overlap strength. We used the number of pathways with
+\[
+\mathrm{FDR}<0.05,\quad \mathrm{FDR}<0.10,\quad \mathrm{FDR}<0.25
+\]
+as evidence for pathway-level interpretability.
+
+\subsection{Prediction Analysis}
+
+In addition to enrichment, we tested whether pathway annotations could predict cluster membership. For each cluster \(k\), we treated \(B_{\cdot k}\) as a binary outcome and used the pathway annotation matrix \(A\) as predictors.
+
+For each cluster, we fit a penalized logistic regression model:
+\[
+\Pr(B_{ik}=1 \mid A_i)
+=
+\sigma\left(
+\beta_0 + \sum_{j=1}^{p} A_{ij}\beta_j
+\right),
+\]
+where \(\sigma(\cdot)\) is the logistic function.
+
+For clusters with sufficient positive and negative examples, we used stratified cross-validation and computed the area under the ROC curve (AUC).
+
+\subsection{Results}
+
+We first compared both separate and combined pathway databases shown in Table \ref{tab:method1_combined_database_comparison}.
+The purpose of the combined analysis was to identify whether combined pathway annotations mapped more clusters and improved pathway-level interpretability.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Pathway database comparison for Method 1.}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Database} &
+\textbf{Pathways} &
+\textbf{Aligned variants} &
+\textbf{Coverage} &
+\textbf{FDR $<0.05$ pairs} &
+\textbf{Clusters FDR $<0.05$} &
+\textbf{AUC} \\
+\midrule
+KEGG & 301 & 261 & 0.808 & 26 & 3/10 & 0.642 \\
+Reactome & 1737 & 290 & 0.898 & 19 & 3/10 & 0.643 \\
+GO BP & 3590 & 308 & 0.954 & 26 & 3/10 & 0.645 \\
+Hallmark & 50 & 226 & 0.700 & 1 & 1/10 & 0.575 \\
+KEGG + Reactome & 2038 & 296 & 0.916 & 40 & 4/10 & 0.647 \\
+KEGG + GO BP & 3891 & 309 & 0.957 & 45 & 3/10 & 0.626 \\
+\textbf{Reactome + GO BP} & \textbf{5327} & \textbf{309} & \textbf{0.957} & \textbf{46} & \textbf{4/10} & \textbf{0.656} \\
+KEGG + Reactome + GO BP & 5628 & 310 & 0.960 & 64 & 4/10 & 0.651 \\
+KEGG + Reactome + GO BP + Hallmark & 5678 & 310 & 0.960 & 65 & 4/10 & 0.650 \\
+\bottomrule
+\end{tabular}
+}
+\label{tab:method1_combined_database_comparison}
+\end{table}
+
+Because different pathway databases annotate different sets of genes, the number of pathway-annotated and aligned variants varied across databases.
+
+Based on both enrichment and prediction performance, we selected \textcolor{blue}{Reactome + GO BP} as the optimal combined pathway annotation setting. This choice was motivated by three observations.
+
+First, Reactome + GO BP mapped 4 out of 10 clusters at FDR \(<0.05\), improving over all individual pathway databases, which mapped at most 3 out of 10 clusters.
+
+Second, Reactome + GO BP achieved the highest mean prediction AUC:
+\[
+\mathrm{mean\ AUC} = 0.656.
+\]
+
+Third, Reactome and GO BP provide complementary biological resolution. Reactome contributes curated pathway mechanisms, while GO BP contributes broader biological process annotations. Their combination improved cluster-level interpretability without requiring the full KEGG + Reactome + GO BP + Hallmark union.
+
+\subsection{Cluster-Level Interpretation}
+
+Using the optimal Reactome + GO BP annotation setting shown in Table \ref{tab:method1_reactome_go_bp_cluster_summary}, four clusters showed significant
+pathway support at FDR $<0.05$: \textit{beta\_cell2},
+\textit{hyper\_insulin\_secretion}, \textit{lipodystrophy}, and \textit{obesity}.
+These clusters also had above-random prediction performance, suggesting that pathway
+annotations capture part of their genetic structure.
+
+The strongest signal was observed for \textit{beta\_cell2}, with enriched pathways related
+to insulin secretion, pancreas development, and cell proliferation. The
+\textit{lipodystrophy} cluster was associated with lipid response, phagocytosis, immune,
+and hormone-response pathways. The \textit{hyper\_insulin\_secretion} cluster showed
+signals related to endocytosis, endoplasmic reticulum processing, and protein regulation.
+The \textit{obesity} cluster had weaker but significant support, involving transcriptional,
+lipid, and signaling-related pathways.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Method 1: summary under the optimal Reactome + GO BP pathway setting.}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccl}
+\toprule
+\textbf{Cluster} &
+\textbf{Size} &
+\textbf{FDR $<0.05$} &
+\textbf{FDR $<0.10$} &
+\textbf{FDR $<0.25$} &
+\textbf{AUC} &
+\textbf{Interpretation} \\
+\midrule
+
+\textit{beta\_cell1}
+& 82 & 0 & 0 & 0 & 0.575
+& Weak \\
+
+\textit{beta\_cell2}
+& 37 & 41 & 54 & 63 & 0.681
+& Strong; insulin secretion and beta-cell biology \\
+
+\textit{hyper\_insulin\_secretion}
+& 38 & 1 & 5 & 7 & 0.704
+& Strong; secretion and protein processing \\
+
+\textit{lipodystrophy}
+& 61 & 3 & 5 & 13 & 0.727
+& Strong; lipid and immune-metabolic biology \\
+
+\textit{obesity}
+& 47 & 1 & 1 & 2 & 0.646
+& Partial; lipid, transcriptional, and signaling pathways \\
+
+\textit{proinsulin}
+& 31 & 0 & 0 & 0 & 0.602
+& Partial by prediction only \\
+
+\bottomrule
+\end{tabular}
+}
+\label{tab:method1_reactome_go_bp_cluster_summary}
+\end{table}
+\subsection{Conclusion}
+
+Method 1 shows that pathway annotations contain significant information about data-driven T2D genetic clusters. Enrichment analysis identifies specific pathway-cluster associations, while prediction analysis shows that pathway annotations can partially reconstruct cluster membership.
+
+However, pathway annotations do not fully explain the cluster structure. Even the best combined annotation setting mapped only 4 out of 10 clusters at FDR \(<0.05\), and mean prediction AUC remained moderate. This suggests that current pathway databases capture part, but not all, of the biological structure represented by data-driven T2D genetic clusters.
+
+Overall, Reactome + GO BP provided the best balance between cluster coverage, prediction performance, and biological interpretability. Larger combined databases produced more significant pathway-cluster pairs but did not map more clusters or improve prediction, indicating redundancy and diminishing returns from simply adding more pathway annotations.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{Figure/method1_combined_database_summary_panel.png}
+    \caption{Method 1: comparison across diverse pathway annotation databases.}
+    \label{fig:placeholder}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{Figure/method1_cluster_database_best_fdr_heatmap.png}
+        \caption{Cluster-level pathway enrichment evidence.}
+        \label{fig:sub2}
+    \end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{Figure/method1_cluster_database_auc_heatmap.png}
+        \caption{Cluster-level prediction performance.}
+        \label{fig:sub1}
+    \end{subfigure}
+
+    
+    \caption{Method 1: performance across pathway databases.}
+    \label{fig:main_2x2}
+\end{figure}
+
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{Figure/method1_top_pathway_bubble.png}
+    \caption{Method 1: Top pathway explanations under the optimal annotation setting. For each T2D genetic cluster, the top five pathways are ranked by enrichment strength.
+    Point color indicates the pathway source, and point size indicates the fraction of cluster
+    variants covered by the pathway. }
+    \label{fig:placeholder}
+\end{figure}
+
+
+\newpage
+\section{Method 2: Weighted Annotation Mapping}
+
+\subsection{Goal}
+
+Method 2 extends Method 1 by replacing the binary pathway annotation matrix with weighted annotation matrices. 
+The cluster matrix \(B\) is unchanged. 
+The goal is to test whether adding annotation-side weights improves pathway-to-cluster mapping.
+
+Method 1 uses a binary annotation:
+\[
+A_{ij}\in\{0,1\},
+\]
+where \(A_{ij}=1\) if variant \(i\) is annotated to pathway \(j\).
+
+Method 2 instead constructs a weighted annotation matrix:
+\[
+A^{(w)}_{ij}\geq 0,
+\]
+where larger values indicate stronger evidence that variant \(i\) is linked to pathway \(j\).
+
+We tested two weighting schemes.
+
+\subsection{Method 2A: Distance-Weighted Annotation}
+
+The first weighting scheme uses genomic distance between variants and mapped genes.
+
+For each variant-gene pair, we define
+\[
+m_{ig}
+=
+\exp\left(-\frac{d_{ig}}{\tau}\right),
+\]
+where \(d_{ig}\) is the genomic distance between variant \(i\) and gene \(g\), and \(\tau\) controls how quickly the weight decreases with distance.
+
+The distance-weighted pathway annotation is
+\[
+A^{(w)}_{ij}
+=
+\sum_{g\in G_i\cap P_j}
+\exp\left(-\frac{d_{ig}}{\tau}\right),
+\]
+where \(G_i\) is the set of genes mapped to variant \(i\), and \(P_j\) is the set of genes in pathway \(j\).
+
+Thus, nearby pathway genes contribute more than distant pathway genes.
+
+We tested three distance-decay scales:
+\[
+\tau=25\text{kb},\ 50\text{kb},\ 100\text{kb},
+\]
+where \(1\text{kb}=1000\) base pairs.
+
+\subsection{Method 2B: V2G-Weighted Annotation}
+
+The second weighting scheme uses Open Targets Genetics variant-to-gene (V2G) scores.
+
+For each variant-gene pair, we define
+\[
+m_{ig}
+=
+\mathrm{V2G}_{ig},
+\]
+where \(\mathrm{V2G}_{ig}\) is the Open Targets V2G \texttt{overall\_score} linking variant \(i\) to gene \(g\).
+
+The V2G-weighted pathway annotation is
+\[
+A^{(w)}_{ij}
+=
+\sum_{g\in G_i\cap P_j}
+\mathrm{V2G}_{ig}.
+\]
+
+This weighting uses externally curated variant-gene evidence, rather than genomic distance alone.
+
+\subsection{Analysis}
+
+For both weighted matrices, we repeated the same analysis framework as in Method 1.
+
+For enrichment, we computed the weighted overlap between cluster \(k\) and pathway \(j\):
+\[
+S_{jk}
+=
+\sum_i A^{(w)}_{ij}B_{ik}.
+\]
+
+For prediction, we used \(A^{(w)}\) to predict the same hard cluster membership vector \(B_{\cdot k}\).
+
+Thus, Method 2 directly compares:
+\[
+A \rightarrow B
+\qquad \text{versus} \qquad
+A^{(w)} \rightarrow B.
+\]
+
+\subsection{Results}
+
+Both weighted versions were tested across the same pathway database settings as Method 1.
+
+For the optimal Method 1 setting, Reactome + GO BP, the binary method achieved
+\[
+\text{mean AUC}=0.656.
+\]
+
+For Method 2A, the best distance-weighted result for Reactome + GO BP used
+\[
+\tau=100\text{kb}
+\]
+and achieved
+\[
+\text{mean AUC}=0.595.
+\]
+
+The best overall distance-weighted result was obtained using KEGG + Reactome + GO BP + Hallmark with
+\[
+\tau=100\text{kb},
+\]
+giving
+\[
+\text{mean AUC}=0.623.
+\]
+
+For Method 2B, all 323 Kim variants matched the Open Targets variant index, and 314 variants had at least one V2G gene link. 
+However, V2G-weighted annotation also did not outperform the binary method.
+
+For Reactome + GO BP, V2G-weighted Method 2 achieved
+\[
+\text{mean AUC}=0.607.
+\]
+
+The best overall V2G-weighted setting was KEGG + Reactome, with
+\[
+\text{mean AUC}=0.610.
+\]
+
+No weighted setting produced significant weighted enrichment at
+\[
+\mathrm{FDR}<0.05.
+\]
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Comparison of binary and weighted annotation mapping.}
+\begin{tabular}{llcc}
+\toprule
+\textbf{Method} & \textbf{Annotation setting} & \textbf{Weight} & \textbf{Mean AUC} \\
+\midrule
+Method 1 & Reactome + GO BP & Binary & 0.656 \\
+Method 2A & Reactome + GO BP & Distance, $\tau=100$kb & 0.595 \\
+Method 2A & KEGG + Reactome + GO BP + Hallmark & Distance, $\tau=100$kb & 0.623 \\
+Method 2B & Reactome + GO BP & Open Targets V2G & 0.607 \\
+Method 2B & KEGG + Reactome & Open Targets V2G & 0.610 \\
+\bottomrule
+\end{tabular}
+\label{tab:method1_method2_comparison}
+\end{table}
+
+\subsection{Interpretation}
+
+Method 2 shows that adding annotation-side weights does not automatically improve pathway-to-cluster mapping. 
+Both distance weighting and Open Targets V2G weighting performed worse than the binary Method 1 result.
+
+The distance-weighted result suggests that genomic distance is only a rough proxy for functional relevance. 
+Some variants may regulate distant genes through enhancers or other long-range regulatory mechanisms.
+
+The V2G-weighted result uses stronger external variant-gene evidence, but still does not improve performance in this setting. 
+This may be because the available V2G scores are not specific enough to the T2D-relevant tissues or mechanisms represented by these clusters.
+
+Overall, binary Method 1 remains the stronger result under the current data. 
+Future weighted analyses may require more targeted evidence, such as islet, adipose, liver, or muscle eQTLs, chromatin interaction data, or T2D fine-mapping posterior probabilities.
+
+
+
+
+\newpage
+\section{Method 3: Individual-Level pPGS Reconstruction}
+
+\subsection{Goal}
+
+Method 3 extends the analysis from the variant level to the individual genetic score level. 
+The goal is to test whether pathway-specific polygenic scores can reconstruct cluster-specific polygenic scores.
+
+The main question is
+\[
+\text{Pathway pPGS} \longrightarrow \text{Cluster pPGS}.
+\]
+
+\subsection{Score construction}
+
+We used 1000 Genomes GRCh38 genotype data as a public pilot genotype dataset. 
+For each individual \(r\) and variant \(v\), let
+\[
+G_{rv}
+\]
+denote the genotype dosage coded with respect to the T2D effect allele.
+
+We used harmonized T2D GWAS summary statistics to obtain the variant effect size
+\[
+\beta_v.
+\]
+
+For pathway \(j\), the pathway-specific pPGS was defined as
+\[
+\mathrm{pPGS}_{rj}
+=
+\sum_{v \in P_j}
+G_{rv}\beta_v,
+\]
+where \(P_j\) is the set of Kim variants annotated to pathway \(j\).
+
+For cluster \(k\), the cluster-specific pPGS was defined as
+\[
+\mathrm{cPGS}_{rk}
+=
+\sum_{v \in C_k}
+G_{rv}\beta_v,
+\]
+where \(C_k\) is the set of Kim variants assigned to cluster \(k\).
+
+We used the Reactome + GO BP pathway setting selected in Method 1.
+
+\subsection{Data matching}
+
+The pilot analysis matched Kim variants across genotype data, T2D GWAS summary statistics, and pathway annotations.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Method 3 variant matching summary.}
+\begin{tabular}{lr}
+\toprule
+\textbf{Item} & \textbf{Count} \\
+\midrule
+Kim variants & 323 \\
+Matched to T2D GWAS effect sizes & 274 \\
+Matched to 1000 Genomes and allele-harmonized & 274 \\
+Also present in Reactome + GO BP annotations & 260 \\
+1000 Genomes individuals & 3202 \\
+Allele mismatches & 0 \\
+Missing GWAS effect sizes & 49 \\
+\bottomrule
+\end{tabular}
+\label{tab:method3_matching}
+\end{table}
+
+\subsection{Reconstruction analysis}
+
+For each cluster \(k\), we regressed the corresponding cluster-specific pPGS on the set of pathway-level pPGS values:
+\[
+\mathrm{cPGS}_{\cdot k}
+\sim
+\mathrm{pPGS}_{\cdot 1}, \ldots, \mathrm{pPGS}_{\cdot p}.
+\]
+That is,
+\[
+\mathrm{cPGS}_{rk}
+=
+\alpha_k
++
+\sum_{j=1}^{p}
+\gamma_{jk}\,\mathrm{pPGS}_{rj}
++
+\varepsilon_{rk},
+\]
+where \(r\) indexes individuals and \(j\) indexes pathways. The coefficient \(\gamma_{jk}\) quantifies the contribution of pathway \(j\) to the reconstruction of the cluster-specific pPGS for cluster \(k\).
+
+\subsection{Results}
+
+Pathway pPGS strongly reconstructed cluster-specific pPGS for most major clusters.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Method 3 pPGS reconstruction performance.}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Cluster} & \textbf{\(R^2\)} & \textbf{Pearson} & \textbf{Spearman} \\
+\midrule
+beta\_cell1 & 0.935 & 0.967 & 0.961 \\
+beta\_cell2 & 0.954 & 0.977 & 0.972 \\
+hyper\_insulin\_secretion & 0.970 & 0.985 & 0.983 \\
+lipodystrophy & 0.909 & 0.954 & 0.950 \\
+obesity & 0.953 & 0.976 & 0.975 \\
+proinsulin & 0.933 & 0.966 & 0.963 \\
+liver\_lipid & 0.785 & 0.886 & 0.874 \\
+\bottomrule
+\end{tabular}
+\label{tab:method3_reconstruction}
+\end{table}
+
+The strongest reconstruction was observed for hyper\_insulin\_secretion, beta\_cell2, obesity, beta\_cell1, and proinsulin. 
+The liver\_lipid cluster had lower, but still substantial, reconstruction performance.
+
+\subsection{Interpretation}
+
+Method 3 shows that Reactome + GO BP pathway pPGS can strongly reconstruct Kim cluster-specific pPGS in a 1000 Genomes pilot dataset. 
+This suggests that pathway-level genetic scores capture much of the same individual-level genetic score structure represented by the Kim T2D clusters.
+
+However, this should be interpreted as score reconstruction, not clinical disease prediction. 
+Both pathway pPGS and cluster pPGS are computed from the same Kim variant dosage and T2D effect-size components:
+\[
+G_{rv}\beta_v.
+\]
+Therefore, high \(R^2\) indicates that pathway-defined score features can represent cluster-defined score features, rather than proving prediction of T2D disease status.
+
+Overall, Method 3 supports the main hypothesis at the individual-score level: curated pathway annotations can capture a substantial part of the genetic architecture represented by data-driven T2D clusters.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth]{Figure/Amethod3_cv_r2_by_cluster.png}
+    \caption{Method 3: pPGS reconstruction performance.}
+    \label{fig:method3A}
+\end{figure}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth]{Figure/Amethod3_observed_vs_predicted_cpgs.png}
+    \caption{Predicted cluster cPGS from pathway pPGS.}
+    \label{fig:method3B}
+\end{figure}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.8\linewidth]{Figure/Amethod3_top_predictive_pathways.png}
+    \caption{Top predictive pathway pPGs features for cluster cPGS reconstruction.}
+    \label{fig:method3C}
+\end{figure}
+\end{document}
